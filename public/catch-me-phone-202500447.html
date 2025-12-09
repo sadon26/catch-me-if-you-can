@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Catch Me If You Can - Phone</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        text-align: center;
+        margin-top: 40px;
+      }
+      button {
+        font-size: 18px;
+        padding: 12px 20px;
+        margin: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>📱 Catch Me If You Can - Phone Controller</h2>
+    <input id="room" placeholder="Enter Room ID" />
+    <br />
+    <button id="connectBtn">Connect</button>
+    <button id="startMotion" style="display: none">Enable Motion</button>
+    <p id="status">Not connected</p>
+
+    <script>
+      let ws;
+      let roomId;
+      let canSend = false;
+
+      document.getElementById("connectBtn").onclick = () => {
+        roomId = document.getElementById("room").value.trim() || "123";
+        const serverUrl =
+          (window.location.protocol === "https:" ? "wss://" : "ws://") +
+          window.location.host;
+
+        ws = new WebSocket(serverUrl);
+
+        ws.onopen = () => {
+          ws.send(
+            JSON.stringify({ type: "join", role: "phone", room: roomId })
+          );
+          document.getElementById("status").textContent = "Connected ✅";
+          document.getElementById("startMotion").style.display = "inline-block";
+        };
+
+        ws.onerror = () => {
+          document.getElementById("status").textContent = "Error connecting ❌";
+        };
+      };
+
+      document.getElementById("startMotion").onclick = async () => {
+        if (typeof DeviceMotionEvent.requestPermission === "function") {
+          const res = await DeviceMotionEvent.requestPermission();
+          if (res !== "granted") return alert("Motion access denied!");
+        }
+        document.getElementById("status").textContent =
+          "Sending motion data...";
+        canSend = true;
+      };
+
+      // Accelerometer
+      window.addEventListener("devicemotion", (event) => {
+        if (!canSend || !ws || ws.readyState !== 1) return;
+        const ax = Math.max(
+          -1,
+          Math.min(1, event.accelerationIncludingGravity.x / 10)
+        );
+        const ay = Math.max(
+          -1,
+          Math.min(1, event.accelerationIncludingGravity.y / 10)
+        );
+        ws.send(JSON.stringify({ type: "control", ax, ay, t: Date.now() }));
+      });
+    </script>
+  </body>
+</html>

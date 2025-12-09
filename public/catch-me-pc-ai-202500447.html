@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Catch Me If You Can - PC</title>
+    <style>
+      /* Body and layout */
+      body {
+        margin: 0;
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        min-height: 100vh;
+        background: linear-gradient(135deg, #1f1c2c, #928dab);
+        color: #fff;
+      }
+
+      h1 {
+        margin: 20px 0 10px;
+        font-size: 2em;
+        text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+      }
+
+      #controls {
+        margin-bottom: 10px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+
+      input#room {
+        padding: 6px 10px;
+        border-radius: 6px;
+        border: none;
+        outline: none;
+        font-size: 1em;
+      }
+
+      button#connectBtn {
+        padding: 6px 12px;
+        font-size: 1em;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        background: #4caf50;
+        color: #fff;
+        transition: background 0.2s;
+      }
+
+      button#connectBtn:hover {
+        background: #45a049;
+      }
+
+      #status {
+        margin: 5px 0 15px;
+        font-weight: bold;
+      }
+
+      canvas {
+        background: #111;
+        border-radius: 12px;
+        box-shadow: 0 0 20px rgba(0, 0, 0, 0.7);
+        display: block;
+        margin: 0 auto 20px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>💻 Catch Me If You Can - PC</h1>
+
+    <div id="controls">
+      <input id="room" placeholder="Enter Room ID" />
+      <button id="connectBtn">Connect</button>
+      <span id="status">Not connected</span>
+    </div>
+
+    <canvas id="gameCanvas" width="700" height="450"></canvas>
+
+    <script>
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+
+      let ws, roomId;
+      let score = 0;
+
+      const player = { x: 350, y: 225, r: 18, color: "lime", vx: 0, vy: 0 };
+      const target = { x: 100, y: 100, r: 22, color: "red", vx: 3, vy: 3 };
+
+      document.getElementById("connectBtn").onclick = () => {
+        roomId = document.getElementById("room").value.trim() || "123";
+        const serverUrl =
+          (window.location.protocol === "https:" ? "wss://" : "ws://") +
+          window.location.host;
+
+        ws = new WebSocket(serverUrl);
+
+        ws.onopen = () => {
+          ws.send(JSON.stringify({ type: "join", role: "pc", room: roomId }));
+          const status = document.getElementById("status");
+          status.textContent = "Connected ✅ | Score: 0";
+          status.style.color = "#4caf50";
+        };
+
+        ws.onmessage = async (e) => {
+          const text = e.data instanceof Blob ? await e.data.text() : e.data;
+          const msg = JSON.parse(text);
+          if (msg.type === "control") {
+            // Accelerometer mapped to velocity
+            player.vx = msg.ax * 10;
+            player.vy = msg.ay * 10;
+          }
+        };
+      };
+
+      function update() {
+        // Move player
+        player.x += player.vx || 0;
+        player.y += player.vy || 0;
+        player.x = Math.max(
+          player.r,
+          Math.min(canvas.width - player.r, player.x)
+        );
+        player.y = Math.max(
+          player.r,
+          Math.min(canvas.height - player.r, player.y)
+        );
+
+        // Random target movement
+        if (Math.random() < 0.03) {
+          target.vx = (Math.random() - 0.5) * 6;
+          target.vy = (Math.random() - 0.5) * 6;
+        }
+        target.x += target.vx;
+        target.y += target.vy;
+        if (target.x < target.r || target.x > canvas.width - target.r)
+          target.vx *= -1;
+        if (target.y < target.r || target.y > canvas.height - target.r)
+          target.vy *= -1;
+
+        // Collision detection
+        const dx = player.x - target.x;
+        const dy = player.y - target.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < player.r + target.r) {
+          score++;
+          target.x = Math.random() * (canvas.width - 2 * target.r) + target.r;
+          target.y = Math.random() * (canvas.height - 2 * target.r) + target.r;
+          const status = document.getElementById("status");
+          status.textContent = `Connected ✅ | Score: ${score}`;
+        }
+      }
+
+      function draw() {
+        // Trail effect
+        ctx.fillStyle = "rgba(0,0,0,0.2)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Player
+        ctx.fillStyle = player.color;
+        ctx.shadowColor = "lime";
+        ctx.shadowBlur = 15;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Target
+        ctx.fillStyle = target.color;
+        ctx.shadowColor = "red";
+        ctx.shadowBlur = 20;
+        ctx.beginPath();
+        ctx.arc(target.x, target.y, target.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Reset shadow
+        ctx.shadowBlur = 0;
+      }
+
+      function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      loop();
+    </script>
+  </body>
+</html>

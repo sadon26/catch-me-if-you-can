@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Catch Me If You Can - Phone Controller</title>
+    <style>
+      body {
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        min-height: 100vh;
+        background: linear-gradient(135deg, #2c3e50, #3498db);
+        color: #fff;
+        text-align: center;
+      }
+
+      h1 {
+        margin-top: 30px;
+        font-size: 2em;
+        text-shadow: 2px 2px 5px rgba(0, 0, 0, 0.5);
+      }
+
+      #controls {
+        margin: 20px 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        align-items: center;
+      }
+
+      input#room {
+        padding: 10px 14px;
+        font-size: 1em;
+        border-radius: 8px;
+        border: none;
+        outline: none;
+        width: 180px;
+        text-align: center;
+      }
+
+      button {
+        padding: 12px 24px;
+        font-size: 1em;
+        border-radius: 8px;
+        border: none;
+        cursor: pointer;
+        transition: all 0.2s;
+        color: #fff;
+        font-weight: bold;
+      }
+
+      #connectBtn {
+        background: #27ae60;
+      }
+
+      #connectBtn:hover {
+        background: #219150;
+      }
+
+      #startMotion {
+        background: #e67e22;
+        display: none;
+      }
+
+      #startMotion:hover {
+        background: #d35400;
+      }
+
+      #status {
+        margin-top: 10px;
+        font-weight: bold;
+        font-size: 1.1em;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>📱 Catch Me If You Can - Phone Controller</h1>
+
+    <div id="controls">
+      <input id="room" placeholder="Enter Room ID" />
+      <button id="connectBtn">Connect</button>
+      <button id="startMotion">Enable Motion</button>
+      <p id="status">Not connected</p>
+    </div>
+
+    <script>
+      let ws;
+      let roomId;
+      let canSend = false;
+
+      const statusEl = document.getElementById("status");
+      const startBtn = document.getElementById("startMotion");
+
+      document.getElementById("connectBtn").onclick = () => {
+        roomId = document.getElementById("room").value.trim() || "123";
+        const serverUrl =
+          (window.location.protocol === "https:" ? "wss://" : "ws://") +
+          window.location.host;
+
+        ws = new WebSocket(serverUrl);
+
+        ws.onopen = () => {
+          ws.send(
+            JSON.stringify({ type: "join", role: "phone", room: roomId })
+          );
+          statusEl.textContent = "Connected ✅";
+          statusEl.style.color = "#2ecc71";
+          startBtn.style.display = "inline-block";
+        };
+
+        ws.onerror = () => {
+          statusEl.textContent = "Error connecting ❌";
+          statusEl.style.color = "#e74c3c";
+        };
+      };
+
+      startBtn.onclick = async () => {
+        if (typeof DeviceMotionEvent.requestPermission === "function") {
+          try {
+            const res = await DeviceMotionEvent.requestPermission();
+            if (res !== "granted") {
+              return alert("Motion access denied!");
+            }
+          } catch (err) {
+            return alert("Motion access denied or not supported!");
+          }
+        }
+        statusEl.textContent = "Sending motion data...";
+        statusEl.style.color = "#f1c40f";
+        canSend = true;
+      };
+
+      // Send accelerometer data
+      window.addEventListener("devicemotion", (event) => {
+        if (!canSend || !ws || ws.readyState !== 1) return;
+
+        const ax = Math.max(
+          -1,
+          Math.min(1, event.accelerationIncludingGravity.x / 10)
+        );
+        const ay = Math.max(
+          -1,
+          Math.min(1, event.accelerationIncludingGravity.y / 10)
+        );
+
+        ws.send(JSON.stringify({ type: "control", ax, ay, t: Date.now() }));
+      });
+    </script>
+  </body>
+</html>
